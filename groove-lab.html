@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Digitizing a groove · Sonic Lens Lab</title>
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.5 system-ui,-apple-system,sans-serif;background:#101113;color:#f9f8f6;color-scheme:dark;--a:#ff894e;--dim:#c1c2c7;--line:#39393f}
+body{margin:0 auto;max-width:1060px;padding:0 24px 48px}
+header,footer,.row,.tabs{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header,footer{padding:20px 0;font-size:14px}
+header{border-bottom:1px solid var(--line)}
+strong,b{font-weight:640}
+em{color:var(--a);font-style:normal}
+.k{font-weight:700;letter-spacing:.13em;text-transform:uppercase;font-size:12px;color:var(--a)}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.12;margin:32px 0 14px;letter-spacing:-.05em}
+h2{font-size:23px;letter-spacing:-.03em;margin:0 0 12px}
+h3{margin:0;font-size:17px}
+p,li{color:var(--dim);margin:6px 0 12px;max-width:78ch}
+a{color:var(--a);text-underline-offset:4px}
+.card{margin:20px 0 0;border:1px solid #343538;padding:22px;background:#1b1c20;border-radius:20px}
+.grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(240px,1fr);gap:24px}
+.subgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button,select,input,.button{font:inherit;padding:9px 12px;min-height:44px;min-width:0;border-radius:10px;border:1px solid #53555b;background:#292b30;color:white}
+select,input{width:100%;margin-top:4px}
+input[type=range]{padding:0;margin:0;accent-color:var(--a)}
+button,.button{display:inline-flex;justify-content:center;align-items:center;cursor:pointer;text-decoration:none;font-weight:600;font-size:14px}
+.primary{background:var(--a);color:#181310;border:0;width:100%;font-size:16px;min-height:50px}
+button:focus-visible,.button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+label,small,.note,figcaption{font-size:14px;color:var(--dim)}
+figure{margin:12px 0 4px}
+canvas{width:100%;display:block;border-radius:12px;background:#111215}
+#image{height:186px;cursor:crosshair;touch-action:manipulation}
+#wave{height:84px;margin-top:6px}
+audio{width:100%;height:44px;margin-top:10px}
+.row{gap:8px}
+.row .button{flex:1}
+#stats{color:var(--a);font-variant-numeric:tabular-nums}
+#notice{margin:8px 0}
+form{display:flex;gap:12px;flex-direction:column}
+table{width:100%;border-collapse:collapse;margin:12px 0 18px;font-variant-numeric:tabular-nums}
+td,th{padding:10px 4px;text-align:right;border-bottom:1px solid var(--line)}
+td:first-child,th:first-child{text-align:left}
+th{font-size:13px;color:var(--dim)}
+ul,ol{padding-left:20px;margin-bottom:0}
+[hidden]{display:none!important}
+#report{background:#111215;padding:14px;border-radius:10px;margin:14px 0 0;font-variant-numeric:tabular-nums}
+@media(max-width:740px){
+body{padding:0 12px 24px}.card{padding:16px}.grid{grid-template-columns:1fr;gap:16px}
+#image{height:140px}td,th{font-size:12px;padding:10px 2px}
+header{padding:16px 0}.tabs{gap:8px}.tabs button{flex:1}
+}
+</style>
+<header><strong><em>◉</em> &nbsp;Sonic Lens Lab</strong><a href="./" id="liveLink" hidden>Scan a record live</a><span class="k">NLT143 Research</span></header>
+<h1>From groove to sound</h1>
+<p>Measure a single groove in a stationary macro photo. Follow its lateral movement in orange, then hear the short mono signal calculated from those pixels. All processing stays on this device.</p>
+<main>
+<section class="card grid">
+<div>
+<div class="tabs"><button id="open">Open photo</button><button id="demo">Reset example</button><input type="file" id="file" accept="image/*" hidden></div>
+<figure><canvas id="image" width="1240" height="340" aria-label="Selected groove and measured center line"></canvas></figure>
+<div class="row"><label for="position">Groove at image center</label><small id="row"></small></div>
+<input id="position" type="range" min="0" max="10000" value="5000">
+<div class="row"><small id="source"></small><span class="note" id="stats"></span></div>
+<p role="status" id="notice"></p>
+<div id="out">
+<small>Lateral displacement · curvature removed</small><canvas id="wave" width="1240" height="160" aria-label="Groove displacement after removing curvature"></canvas>
+<audio id="sound" loop controls></audio>
+<p class="note">Normalized 24-bit mono WAV · 48 kHz. The short excerpt loops. Start at low volume.</p>
+<div class="row"><a id="wav" download="groove.wav" class="button">Save WAV</a><a id="csv" download="groove.csv" class="button">Save trace CSV</a></div>
+</div>
+</div>
+<form id="form">
+<div><h2>Calibrate the photo</h2><p class="note">Use sharp, nearly horizontal grooves. Tap a band where it crosses the center. Enter the actual width of the entire image.</p></div>
+<label id="demoLabel">Generated test target<select id="tone"><option value="1000">1 kHz · 5 px band</option><option value="3000">3 kHz · 2 px band</option><option value="8000">8 kHz · 9 px band</option></select></label>
+<div class="subgrid"><label>Radius · mm<input id="radius" type="number" step="any" value="100" min="20" max="200" required></label><label>Width · mm<input id="span" type="number" step="any" min=".1" max="100" value="12" required></label></div>
+<div class="subgrid"><label>Speed · RPM<select id="rpm"><option value="33.333333333333336">33⅓</option><option>45</option><option>78</option></select></label>
+<label>Band<select id="band"><option>Dark</option><option>Bright</option></select></label></div>
+<label>Reading direction<select id="direction"><option>Left to right</option><option>Right to left</option></select></label>
+<label>Equalization<select id="eq"><option>RIAA estimate</option><option>Velocity only</option></select></label>
+<button class="primary" type="submit">Digitize groove</button>
+<small id="info"></small>
+</form>
+</section>
+<section class="card">
+<h2>What can your lens resolve?</h2>
+<p>For a spinning LP at 33⅓ RPM, compare a full radial band with a small macro field. The same camera can capture much more detail when the frame covers less vinyl.</p>
+<div class="subgrid">
+<label>Field width · mm<input id="field" type="number" value="86" min=".1" max="300" step="any"></label>
+<label>Pixels across field<input id="pixels" type="number" value="3840" min="1" max="100000"></label>
+</div>
+<div id="report" role="status"></div>
+<p class="note">These are ideal sampling limits before focus, lens blur, compression and camera motion. With square pixels and scale in pixels/mm, the limit in hertz is π × radius in mm × RPM × scale ÷ 60. A larger WAV sample rate cannot recreate lost detail.</p>
+</section>
+<section class="card">
+<h2>How much did tracing improve?</h2>
+<p>The original reader follows one intensity peak. The prototype measures both boundaries of a band and adds a peak fit on narrow bands. It removes curvature, maps distance to rotation angle and filters before conversion to audio.</p>
+<table>
+<thead><tr><th>Band</th><th>Pairs</th><th>Old µm</th><th>New µm</th><th>Error ratio</th></tr></thead>
+<tbody id="rows"></tbody>
+</table>
+<p class="note">Median RMS centerline error on paired synthetic trials. Lower is better. Each of 108 images has a known curve, randomized tone phase and pixel noise. The earlier reader rejected one image. These are engineering tests on a simplified model, not measurements of a phone or a commercial record.</p>
+<p>Across 107 matched images, median centerline error fell from 0.971 to 0.219 µm. A separate 108-image test used higher noise, new band widths and different tones. Median error fell from 2.308 to 0.368 µm. Both tests used the same simplified image model.</p>
+<p>The prototype also followed a bright band across 512 columns in a published microscope image of a 78 RPM disc. The original waveform is unknown, so this checks continuity only.</p>
+<p>For a real disc, test against a calibrated reference recording. A clear line can be a reflection, and high tracking coverage can include the wrong groove. Check alignment before trusting the audio.</p>
+</section>
+<section class="card">
+<h2>From milliseconds to a full side</h2>
+<ol><li>Start with the platter stopped. Use stable magnification, even light and overlapping images. Record the physical scale, spindle position and angle of each view. At 33⅓ RPM, a 12 mm field near 100 mm radius represents just 34.4 ms of music.</li>
+<li>Map the overlapping images into angle and radius. Follow one continuous spiral inward, checking that the endpoint of each turn matches the next. Mark scratches and uncertain sections.</li>
+<li>Keep the original images and offsets. Listen to a flat velocity estimate and a playback-EQ version separately. Confirm pitch, distortion, time drift and skipped turns on a test disc before claiming fidelity.</li></ol>
+<p>The prototype handles one local strip. Recovering stereo also needs a dependable measurement of depth or of both groove walls.</p>
+<p class="note"><a href="https://www.osti.gov/servlets/purl/823748">Fadeyev &amp; Haber, 2003</a> · <a href="https://aes.org/publications/elibrary-page/?id=22135">Chenot &amp; Noiré, 2023</a> · <a href="https://www.nedcc.org/audio-preservation/irene">NEDCC IRENE</a></p>
+</section>
+</main>
+<footer><span>Optical playback study</span><a href="https://x.com/davidtphung">@davidtphung</a></footer>
+<script>
+if(location.protocol==='https:'||location.protocol==='http:')document.getElementById('liveLink').hidden=false
+function header(bytes        , rate        , channels        ) {
+  const buffer = new ArrayBuffer(44),
+    v = new DataView(buffer)
+  const write = (offset        , s        ) =>
+    Array.from(s).forEach((c, i) => v.setUint8(offset + i, c.charCodeAt(0)))
+  write(0, 'RIFF')
+  v.setUint32(4, 36 + bytes, true)
+  write(8, 'WAVEfmt ')
+  v.setUint32(16, 16, true)
+  v.setUint16(20, 1, true)
+  v.setUint16(22, channels, true)
+  v.setUint32(24, rate, true)
+  v.setUint32(28, rate * channels * 3, true)
+  v.setUint16(32, channels * 3, true)
+  v.setUint16(34, 24, true)
+  write(36, 'data')
+  v.setUint32(40, bytes, true)
+  return buffer
+}
+function pcm(input                ) {
+  const bytes = new Uint8Array(input[0].length * input.length * 3)
+  for (let i = 0, j = 0; i < input[0].length; i++)
+    for (const ch of input) {
+      const s = Math.round(
+        Math.min(8388607, Math.max(-8388608, ch[i] * 8388608)),
+      )
+      bytes[j++] = s
+      bytes[j++] = s >> 8
+      bytes[j++] = s >> 16
+    }
+  return bytes
+}
+
+// Measure the two contrast transitions of one visible band, in image
+// coordinates. These are not separate stereo channels.
+function followBand(
+  p            ,
+  w        ,
+  h        ,
+  y0        ,
+  bright         ,
+  minWidth = 256,
+) {
+  const curve = new Float32Array(w),
+    widths = new Float32Array(w)
+  const mid = w >> 1,
+    sign = bright ? 1 : -1
+  const problem = () =>
+    Error(
+      'Groove unclear. Choose a narrow, continuous horizontal band near the middle. Check focus and contrast.',
+    )
+  if (
+    w < minWidth ||
+    h < 16 ||
+    p.length !== w * h ||
+    !Number.isFinite(y0) ||
+    y0 < 5 ||
+    y0 >= h - 5
+  )
+    throw problem()
+  let measured = 0
+  for (const direction of [1, -1]) {
+    let last = mid,
+      y = direction === 1 ? y0 : curve[mid],
+      slope = 0,
+      width = widths[mid]
+    for (
+      let x = direction === 1 ? mid : mid - 1;
+      x >= 0 && x < w;
+      x += direction
+    ) {
+      const gap = Math.abs(x - last)
+      const estimate = y + slope * gap
+      const reach = width ? Math.min(16, Math.ceil(width / 2) + 4) : 14
+      const lo = Math.max(1, Math.floor(estimate) - reach),
+        hi = Math.min(h - 3, Math.ceil(estimate) + reach)
+      // Edges are at half-integer positions. A gradient centroid reduces
+      // pixel phase error under blur, where a single peak often jumps.
+      const grad = (k        ) => sign * (p[(k + 1) * w + x] - p[k * w + x])
+      function center(i        , polarity        ) {
+        const depth = Math.abs(grad(i)),
+          floor = depth * 0.045
+        let sum = depth,
+          moment = 0
+        for (const side of [-1, 1]) {
+          for (let j = 1; j <= 3; j++) {
+            const k = i + side * j
+            if (k < 0 || k >= h - 1) break
+            const weight = polarity * grad(k)
+            if (weight < floor) break
+            moment += side * j * weight
+            sum += weight
+          }
+        }
+        return i + 0.5 + moment / sum
+      }
+      let best = 0,
+        next = 0,
+        size = 0
+      for (let i = lo; i < hi; i++) {
+        const a = grad(i)
+        if (a < 9 || a < grad(i - 1) || a <= grad(i + 1)) continue
+        for (let j = i + 1; j <= hi; j++) {
+          const b = -grad(j)
+          if (b < 9 || b < -grad(j - 1) || b <= -grad(j + 1)) continue
+          const top = center(i, 1),
+            bottom = center(j, -1)
+          const candidate = (top + bottom) * 0.5,
+            span = bottom - top
+          const delta = Math.abs(candidate - estimate)
+          if (
+            span < 0.85 ||
+            span > 22 ||
+            delta > (width ? Math.min(3, 1.75 + gap * 0.28) : 6)
+          )
+            continue
+          if (width && Math.abs(span - width) > Math.max(1.8, width * 0.45))
+            continue
+          const strength = Math.min(a, b, 80)
+          const score =
+            strength /
+            (1 +
+              0.5 * delta ** 2 +
+              (width ? 0.6 * (span - width) ** 2 : 0.004 * span ** 2))
+          if (score > best) {
+            best = score
+            next = candidate
+            size = span
+          }
+        }
+      }
+      if (!best) {
+        // Never bridge an extended scratch or synthesize a new groove.
+        if (!gap || gap > 4 || x === 0 || x === w - 1) throw problem()
+        continue
+      }
+      // When the edge responses overlap, also fit the center peak. Fade
+      // out this estimator as soon as the band starts to have a flat top.
+      if (size < 3.5) {
+        const j = Math.round(next)
+        const left = grad(j - 1),
+          right = -grad(j)
+        if (left >= 0 && right >= 0 && left + right >= 12) {
+          const peak = j + (0.5 * (left - right)) / (left + right)
+          next += 0.62 * Math.min(1, 3.5 - size) * (peak - next)
+        }
+      }
+      if (gap) {
+        const step = (next - y) / gap
+        for (let i = 1; i < gap; i++) curve[last + direction * i] = y + step * i
+        slope = Math.max(-1, Math.min(1, 0.65 * slope + 0.35 * step))
+      }
+      width = width ? 0.94 * width + 0.06 * size : size
+      curve[x] = y = next
+      widths[x] = size
+      last = x
+      measured++
+    }
+  }
+  if (measured / w < 0.9) throw problem()
+  return { curve, widths, coverage: measured / w, interpolated: w - measured }
+}
+
+// Least-squares removal of the gentle change of radius, camera tilt and
+// curvature. Symmetric coordinates work for both odd and even image widths.
+function detrended(y              ) {
+  const n = y.length,
+    mid = (n - 1) / 2,
+    meanSquare = (n * n - 1) / 12
+  let a = 0,
+    b = 0,
+    c = 0,
+    norm = 0
+  for (let i = 0; i < n; i++) {
+    const x = i - mid,
+      q = x * x - meanSquare
+    a += y[i]
+    b += x * y[i]
+    c += q * y[i]
+    norm += q * q
+  }
+  a /= n
+  b /= n * meanSquare
+  c /= norm
+  return y.map(
+    (v, i) => v - a - b * (i - mid) - c * ((i - mid) ** 2 - meanSquare),
+  )
+}
+
+
+
+                           
+             
+                
+              
+           
+                  
+                 
+                
+ 
+
+// Convert a calibrated chord to equal time steps along its arc. Use a
+// low-pass windowed sinc before decimation to avoid folding optical noise
+// into the audible band. The support scales with the input/output ratio.
+function resample(input              , x        , cutoff        ) {
+  const span = 10 / cutoff
+  let sum = 0,
+    weight = 0
+  for (
+    let j = Math.max(0, Math.ceil(x - span));
+    j <= Math.min(input.length - 1, x + span);
+    j++
+  ) {
+    const u = Math.PI * (j - x) * cutoff
+    const k =
+      (Math.abs(u) < 1e-8 ? 1 : Math.sin(u) / u) *
+      (0.5 + 0.5 * Math.cos(u / 10))
+    sum += k * input[j]
+    weight += k
+  }
+  return sum / weight
+}
+
+function trace(p            , w        , h        , opts             ) {
+  const { radius, rpm, span } = opts
+  if (!(
+    radius >= 20 &&
+    radius <= 200 &&
+    span >= 0.1 &&
+    span <= Math.min(100, 0.65 * radius) &&
+    rpm >= 15 &&
+    rpm <= 90
+  ))
+    throw Error(
+      'Check radius, RPM and field width. Crop a short section centered on a horizontal groove.',
+    )
+  const omega = (2 * Math.PI * rpm) / 60,
+    scale = w / span,
+    rate = scale * radius * omega
+  if (rate < 2000 || rate > 2000000)
+    throw Error(
+      'Check the field width and magnification. Aim for at least 2,000 pixels per second of groove.',
+    )
+  const band = followBand(p, w, h, opts.y * h, opts.bright)
+  const residual = detrended(band.curve)
+  // A straight line plus camera noise should not become a loud WAV.
+  // For independent position errors the [1,-2,1] variance is 6 sigma².
+  // This conservative test also rejects some very faint recordings.
+  let power = 0,
+    roughness = 0
+  for (let x = 1; x < w - 1; x++) {
+    power += residual[x] ** 2
+    roughness += (residual[x - 1] - 2 * residual[x] + residual[x + 1]) ** 2
+  }
+  if (power < Math.max(0.012 ** 2 * w, (1.5 * roughness) / 6))
+    throw Error(
+      'Motion is too close to the optical noise floor. Increase magnification or try a sharper image.',
+    )
+  if (opts.reverse) residual.reverse()
+  const halfAngle = Math.asin(span / (2 * radius)),
+    seconds = (2 * halfAngle) / omega
+  const outRate = 48000
+  const samples = new Float32Array(Math.round(outRate * seconds))
+  if (samples.length < 24)
+    throw Error(
+      'The photo covers less than half a millisecond. Increase the field width.',
+    )
+  const cutoff = 0.86 * Math.min(1, outRate / rate)
+  let peak = 0,
+    low = 0,
+    high = 0,
+    bias = 0,
+    last = 0
+  const alpha = (tau        ) => 1 - Math.exp(-1 / (outRate * tau))
+  const slow = alpha(0.00318),
+    fast = alpha(0.000075),
+    rumble = alpha(0.008)
+  for (let i = 0; i < samples.length; i++) {
+    const angle = ((i + 0.5) * omega) / outRate - halfAngle
+    const x = (w - 1) / 2 + radius * scale * Math.sin(angle)
+    const y = resample(residual, x, cutoff) * Math.cos(angle)
+    // Convert radial displacement to velocity and use the requested
+    // playback curve. No playback EQ is assumed for historical discs.
+    const v = i ? ((y - last) * outRate) / scale : 0
+    last = y
+    bias += rumble * (v - bias)
+    low += slow * (v - bias - low)
+    high += fast * (0.9 * low + 0.1 * (v - bias) - high)
+    const fade = Math.min(1, i / 48, (samples.length - i - 1) / 48)
+    samples[i] = (opts.flat ? v - bias : high) * fade
+    peak = Math.max(peak, Math.abs(samples[i]))
+  }
+  if (peak < 1e-4) throw Error('No measurable modulation found.')
+  for (let i = 0; i < samples.length; i++) samples[i] *= 0.65 / peak
+  return {
+    ...band,
+    residual: opts.reverse ? residual.reverse() : residual,
+    audio: new Blob([header(samples.length * 3, outRate, 1), pcm([samples])], {
+      type: 'audio/wav',
+    }),
+    rate,
+    seconds,
+    umPerPixel: 1000 / scale,
+    limit: Math.min(rate / 2, outRate / 2),
+  }
+}
+
+function measurementCsv(result                          ) {
+  const rows = ['column_px,center_row_px,band_width_px,offset_um,measured']
+  for (let x = 0; x < result.curve.length; x++) {
+    const width = result.widths[x]
+    rows.push(
+      [
+        x,
+        result.curve[x].toFixed(5),
+        width ? width.toFixed(5) : '',
+        (result.residual[x] * result.umPerPixel).toFixed(6),
+        width ? 1 : 0,
+      ].join(','),
+    )
+  }
+  return new Blob([rows.join('\n') + '\n'], { type: 'text/csv' })
+}
+
+// Independent calibration target. This generates pixels, never PCM.
+function generate(
+  hz = 1000,
+  width = 5,
+  seed = 1,
+  noise = 5,
+  amplitude = 50,
+  bright = false,
+) {
+  const w = 4096,
+    h = 224,
+    span = 12,
+    radius = 100,
+    rpm = 100 / 3
+  const scale = w / span,
+    r = radius * scale,
+    omega = (rpm * 2 * Math.PI) / 60
+  const center = new Float64Array(w),
+    p = new Uint8Array(w * h)
+  let state = seed
+  const rand = () =>
+    (state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296
+  const phase = rand() * Math.PI * 2
+  for (let x = 0; x < w; x++) {
+    const dx = x - (w - 1) / 2,
+      t = Math.asin(dx / r) / omega
+    const modulation =
+      ((amplitude * scale) / (2 * Math.PI * hz)) *
+      Math.sin(2 * Math.PI * hz * t + phase)
+    const y0 = h / 2 + r - Math.sqrt((r + modulation) ** 2 - dx ** 2)
+    center[x] = y0
+    for (let y = 0; y < h; y++) {
+      const d = y - y0
+      const dist = Math.abs(d - 34 * Math.round(d / 34))
+      const intensity =
+        195 +
+        10 * Math.sin(x * 0.017) -
+        147 / (1 + Math.exp((dist - width / 2) / 0.48))
+      const gray = Math.max(
+        0,
+        Math.min(
+          255,
+          Math.round(intensity + noise * Math.sqrt(3) * (2 * rand() - 1)),
+        ),
+      )
+      p[y * w + x] = bright ? 255 - gray : gray
+    }
+  }
+  return {
+    w,
+    h,
+    p,
+    center,
+    opts: {
+      radius,
+      span,
+      rpm,
+      y: Math.round(center[w / 2]) / h,
+      bright,
+      reverse: false,
+    },
+  }
+}
+
+const trials=[{"width":2,"pairs":36,"before":"0.194","after":"0.180","factor":"1.08","gain":"25.9"},{"width":5,"pairs":36,"before":"0.971","after":"0.219","factor":"4.43","gain":"25.7"},{"width":9,"pairs":35,"before":"3.718","after":"0.260","factor":"14.30","gain":"30.3"}]
+const $ = (id) => document.getElementById(id)
+const original = document.createElement('canvas'),
+  image = $('image'),
+  preview = image.getContext('2d')
+const sound = $('sound'),
+  slider = $('position')
+const raw = original.getContext('2d', { willReadFrequently: true })
+let current,
+  result,
+  files = [],
+  sequence = 0
+const number = (id) => Number($(id).value)
+sound.volume = 0.14
+function clear() {
+  sound.pause()
+  sound.removeAttribute('src')
+  sound.load()
+  for (const u of files) URL.revokeObjectURL(u)
+  files = []
+  result = null
+  $('out').hidden = true
+  $('notice').textContent = ''
+  $('info').textContent = ''
+  $('stats').textContent = ''
+}
+function show() {
+  if (!current) return
+  const { w, h } = current
+  const cw = image.width,
+    ch = image.height
+  preview.drawImage(original, 0, 0, cw, ch)
+  preview.lineWidth = 2
+  preview.strokeStyle = '#ffffffaa'
+  preview.beginPath()
+  preview.moveTo(cw / 2, 0)
+  preview.lineTo(cw / 2, ch)
+  preview.stroke()
+  preview.strokeStyle = '#ff803e'
+  preview.lineWidth = 3
+  preview.shadowBlur = 3
+  preview.shadowColor = '#000'
+  preview.beginPath()
+  if (result)
+    result.curve.forEach((y, x) =>
+      preview.lineTo(((x + 0.5) * cw) / w, ((y + 0.5) * ch) / h),
+    )
+  else {
+    const y = (ch * number('position')) / 10000
+    preview.moveTo(0, y)
+    preview.lineTo(cw, y)
+  }
+  preview.stroke()
+  preview.shadowBlur = 0
+  $('row').textContent = Math.round((h * number('position')) / 10000) + ' px'
+}
+function plot(data) {
+  const canvas = $('wave'),
+    ctx = canvas.getContext('2d')
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  let peak = 0
+  for (const v of data) peak = Math.max(peak, Math.abs(v))
+  ctx.lineWidth = 2
+  ctx.strokeStyle = '#ff894e'
+  ctx.beginPath()
+  data.forEach((v, i) =>
+    ctx.lineTo((i * canvas.width) / data.length, 80 + (68 * v) / (peak || 1)),
+  )
+  ctx.stroke()
+}
+function attach(id, blob) {
+  const u = URL.createObjectURL(blob)
+  files.push(u)
+  $(id).href = u
+  return u
+}
+function run() {
+  if (!current) return
+  clear()
+  try {
+    const { p, w, h } = current
+    const opts = {
+      rpm: number('rpm'),
+      radius: number('radius'),
+      span: number('span'),
+      y: number('position') / 10000,
+      bright: $('band').selectedIndex === 1,
+      reverse: $('direction').selectedIndex === 1,
+      flat: $('eq').selectedIndex === 1,
+    }
+    result = trace(p, w, h, opts)
+    sound.src = attach('wav', result.audio)
+    attach('csv', measurementCsv(result))
+    plot(result.residual)
+    $('stats').textContent = (1000 * result.seconds).toFixed(2) + ' ms'
+    $('info').textContent =
+      result.umPerPixel.toFixed(2) +
+      ' µm/pixel · ' +
+      result.interpolated +
+      ' columns interpolated · ' +
+      (100 * result.coverage).toFixed(1) +
+      '% measured'
+    $('out').hidden = false
+  } catch (e) {
+    $('notice').textContent = e.message
+  }
+  show()
+}
+function example(hz = 1000) {
+  sequence++
+  const data = generate(hz, hz === 1000 ? 5 : hz === 3000 ? 2 : 9, 321)
+  current = data
+  const { w, h, p } = data
+  original.width = w
+  original.height = h
+  const im = raw.createImageData(w, h)
+  for (let i = 0; i < w * h; i++) {
+    im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = p[i]
+    im.data[i * 4 + 3] = 255
+  }
+  raw.putImageData(im, 0, 0)
+  $('form').reset()
+  $('tone').value = String(hz)
+  $('demoLabel').hidden = false
+  slider.value = 10000 * data.opts.y
+  $('source').textContent = 'Generated groove · ' + hz + ' Hz'
+  run()
+}
+$('open').onclick = () => $('file').click()
+$('file').onchange = async (e) => {
+  const f = e.target.files[0]
+  if (!f) return
+  e.target.value = ''
+  const seq = ++sequence
+  const url = URL.createObjectURL(f)
+  try {
+    const img = new Image()
+    img.src = url
+    await img.decode()
+    if (seq !== sequence) return
+    const w = img.naturalWidth,
+      h = img.naturalHeight
+    if (w > 12000 || h > 12000 || w * h > 16500000)
+      throw Error(
+        'Crop a horizontal strip under 16 megapixels. Keep its original scale.',
+      )
+    original.width = w
+    original.height = h
+    raw.drawImage(img, 0, 0)
+    const d = raw.getImageData(0, 0, w, h).data,
+      p = new Uint8Array(w * h)
+    for (let i = 0; i < p.length; i++)
+      p[i] = (54 * d[4 * i] + 183 * d[4 * i + 1] + 19 * d[4 * i + 2]) >> 8
+    current = { p, w, h }
+    clear()
+    slider.value = 5000
+    $('demoLabel').hidden = true
+    $('source').textContent = 'Local photo · ' + w + ' × ' + h
+    $('notice').textContent =
+      'Set the radius and image width, select a band and digitize.'
+    $('radius').value = $('span').value = ''
+    show()
+  } catch (e) {
+    if (seq === sequence) $('notice').textContent = e.message
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+$('demo').onclick = () => example()
+$('form').oninput = (e) => {
+  if (e.target.id === 'tone') return
+  if (e.target.id === 'rpm')
+    $('eq').selectedIndex = number('rpm') === 78 ? 1 : 0
+  clear()
+  show()
+}
+$('tone').onchange = () => example(number('tone'))
+$('form').onsubmit = (e) => {
+  e.preventDefault()
+  run()
+}
+slider.oninput = () => {
+  clear()
+  show()
+}
+image.onclick = (e) => {
+  const rect = image.getBoundingClientRect()
+  slider.value = (10000 * (e.clientY - rect.top)) / rect.height
+  clear()
+  show()
+}
+function estimate() {
+  const field = number('field'),
+    pixels = number('pixels')
+  const scale = pixels / field
+  const khz = (r) =>
+    ((((Math.PI * r * 100) / 3 / 60) * scale) / 1000).toFixed(2)
+  $('report').textContent =
+    field >= 0.1 && pixels >= 1
+      ? (1000 / scale).toFixed(2) +
+        ' µm per pixel · ' +
+        khz(146) +
+        ' kHz outer limit at 146 mm · ' +
+        khz(60) +
+        ' kHz inner limit at 60 mm'
+      : 'Enter a field width and pixel count.'
+}
+$('field').oninput = $('pixels').oninput = estimate
+for (const t of trials) {
+  const row = $('rows').insertRow()
+  for (const v of [t.width + ' px', t.pairs, t.before, t.after, t.factor + '×'])
+    row.insertCell().textContent = v
+}
+estimate()
+example()
+
+</script></html>
