@@ -2,6 +2,16 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      if (
+        location.protocol === 'http:' &&
+        location.hostname === 'soniclens.davidtphung.com'
+      ) {
+        const secure = new URL(location.href)
+        secure.protocol = 'https:'
+        location.replace(secure.href)
+      }
+    </script>
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover"
